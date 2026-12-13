@@ -25,7 +25,8 @@ def canvas(w,h,accent=GOLD):
     d.rectangle((6,6,w-7,h-7),outline='#42445b',width=1)
     return im,d
 
-def save(im,name): im.save(OUT/(name+'.png'),optimize=True)
+PREFIX='cathedral-v2-'
+def save(im,name): im.save(OUT/(PREFIX+name+'.png'),optimize=True)
 def get(url, as_json=True, extra_headers=None):
     req=urllib.request.Request(url,headers={'User-Agent':'Tocowan-MAL-profile-prototype/1.0','Accept':'application/json' if as_json else 'image/*', **(extra_headers or {})})
     with urllib.request.urlopen(req,timeout=20) as r:
@@ -197,7 +198,15 @@ def build(demo):
     template='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tocowan — Dream Cathedral</title><style>*{box-sizing:border-box}body{margin:0;background:#100e20;color:#f5e6d3;font:15px system-ui}main{max-width:792px;margin:18px auto;padding:0 6px}h1,h2{font-family:Georgia;font-weight:normal}h1{font-size:23px;margin:0 0 8px}p,small{color:#c7bdd9;line-height:1.55}.art{max-height:1000px;overflow:hidden}.art.expanded{max-height:none}.strip{display:flex;width:100%;margin:0;padding:0}.strip>*{min-width:0;display:block}.strip img{display:block;width:100%;height:auto}.strip a:hover,.strip a:focus-visible{outline:2px solid #f1d39c;outline-offset:-3px;z-index:2;filter:brightness(1.08)}button{background:#302843;border:1px solid #c5a778;color:#f5e6d3;padding:10px 16px;cursor:pointer;font:inherit}#expand{width:100%;margin:0 0 16px}.video{background:#000;display:grid;grid-template-columns:183fr 425fr 184fr;align-items:stretch}.video img{width:100%;display:block}.video .screen{display:grid;place-items:center;min-width:0;aspect-ratio:425/355}.video iframe{width:100%;height:100%;border:0}.tools{background:#1b182c;padding:16px;border:1px solid #786488;margin-top:12px}textarea,input{width:100%;padding:10px;border:1px solid #77648a;background:#100e20;color:#f5e6d3;font:13px monospace}textarea{height:180px}a{color:#dac7ef}#recent-links{display:grid;gap:6px;margin:10px 0}#recent-links a{text-decoration:none;border-bottom:1px solid #54466b;padding:6px}</style></head><body><main><h1>Dream Cathedral</h1><p>Working MAL profile edition · MODE · STAMP. The artwork below uses real links; the browser preview imitates MAL’s collapsed About Me.</p><div id="art" class="art">ART<div class="video"><img src="music-left.png" alt=""><div class="screen"><button id="play">Play music</button></div><img src="music-right.png" alt=""></div><div class="strip"><div style="flex:1"><img src="annex.png" alt="Thank you for visiting"></div></div></div><button id="expand" aria-expanded="false">Show more ▾</button><div class="tools"><h2>Latest anime links</h2><p>These individual title links update on this hosted page. The MAL artwork links to your history, so it never points to an old title.</p><div id="recent-links"></div><h2>MAL BBCode</h2><p>Paste into Classic About Me after saving your old code. The images are refreshed by the existing workflow.</p><input id="base" aria-label="Published URL" value="https://tocomania.github.io/mal-profile-lab/"><textarea id="code" readonly aria-label="BBCode"></textarea><button id="copy">Copy BBCode</button><p><small>Data updates on successful scheduled builds; MAL caching may delay changes. Demo data is labeled. Weekday accent follows Stockholm time.</small></p></div></main><script>const rows=ROWJSON, latest=LATESTJSON;const base=document.querySelector('#base'),code=document.querySelector('#code');if(location.protocol==='https:')base.value=new URL('.',location.href).href;function generate(){const b=base.value.trim().replace(/\\/+$/,'');if(!/^https:\\/\\/[^\\s\\[\\]]+$/.test(b)){code.value='Enter the HTTPS site URL';return;}const img=n=>'[img]'+b+'/'+n+'.png[/img]';const tile=t=>t.url?'[url='+t.url+']'+img(t.name)+'[/url]':img(t.name);code.value='[center]'+rows.map(r=>r.map(tile).join('')).join('\\n')+'\\n'+img('music-left')+'[yt]mp9JRrFs0ow[/yt]'+img('music-right')+'\\n'+img('annex')+'[/center]';}base.oninput=generate;generate();document.querySelector('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(code.value);document.querySelector('#copy').textContent='Copied';}catch{code.select();document.execCommand('copy');}};document.querySelector('#expand').onclick=e=>{const b=document.querySelector('#art').classList.toggle('expanded');e.target.textContent=b?'Show less ▴':'Show more ▾';e.target.setAttribute('aria-expanded',b);};document.querySelector('#play').onclick=e=>{let f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/mp9JRrFs0ow?rel=1';f.title='Music chamber';f.allow='encrypted-media; picture-in-picture';f.allowFullscreen=true;e.target.replaceWith(f);};for(const item of latest){let a=document.createElement('a');a.href=item.url;a.target='_blank';a.rel='noopener';a.textContent=item.title+' — '+item.progress;document.querySelector('#recent-links').append(a);}</script></body></html>'''
     safe=lambda x:json.dumps(x,ensure_ascii=True).replace('<','\\u003c')
     page=template.replace('MODE',html.escape(mode)).replace('STAMP',html.escape(stamp)).replace('ART',art_html,1).replace('ROWJSON',safe(rows)).replace('LATESTJSON',safe(entries))
+    import re
+    page=re.sub(r'src="([\w-]+\.png)"',lambda m:'src="'+PREFIX+m.group(1)+'"',page)
+    page=page.replace("b+'/'+n+'.png[/img]'","b+'/' + '"+PREFIX+"'+n+'.png[/img]'")
     (OUT/'index.html').write_text(page,encoding='utf-8')
+    base='https://tocomania.github.io/mal-profile-lab/'
+    def bimg(n):return '[img]'+base+PREFIX+n+'.png[/img]'
+    def btile(t):return '[url='+t['url']+']'+bimg(t['name'])+'[/url]' if t['url'] else bimg(t['name'])
+    bb='[center]'+'\n'.join(''.join(btile(t) for t in row) for row in rows)+'\n'+bimg('music-left')+'[yt]mp9JRrFs0ow[/yt]'+bimg('music-right')+'\n'+bimg('annex')+'[/center]'
+    (OUT/'cathedral-v2-bbcode.txt').write_text(bb,encoding='utf-8')
     if demo:
         import re
         standalone=re.sub(r'src="([\w-]+\.png)"',lambda m:'src="data:image/png;base64,'+base64.b64encode((OUT/m.group(1)).read_bytes()).decode()+'"',page)
@@ -205,7 +214,7 @@ def build(demo):
     # Local QA composite; the production site uses actual linked slices instead.
     stacked=[]
     for row in rows:
-        pieces=[Image.open(OUT/(t['name']+'.png')) for t in row];assert len({p.height for p in pieces})==1
+        pieces=[Image.open(OUT/(PREFIX+t['name']+'.png')) for t in row];assert len({p.height for p in pieces})==1
         strip=Image.new('RGB',(W,pieces[0].height));x=0
         for piece in pieces:strip.paste(piece,(x,0));x+=piece.width
         assert x==W;stacked.append(strip)
