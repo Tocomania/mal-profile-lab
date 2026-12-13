@@ -1,9 +1,9 @@
-"""Tocowan MAL profile proof of concept. No secrets; public Jikan data only."""
-import argparse, base64, html, io, json, os, time, urllib.request
+"""Tocowan MAL profile proof of concept. Public MAL API data; Client ID read from environment."""
+import argparse, base64, html, io, json, os, time, urllib.request, urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 USER='Tocowan'
@@ -26,19 +26,59 @@ def canvas(w,h,accent=GOLD):
     return im,d
 
 def save(im,name): im.save(OUT/(name+'.png'),optimize=True)
-def get(url, as_json=True):
-    req=urllib.request.Request(url,headers={'User-Agent':'Tocowan-MAL-profile-prototype/1.0','Accept':'application/json' if as_json else 'image/*'})
+def get(url, as_json=True, extra_headers=None):
+    req=urllib.request.Request(url,headers={'User-Agent':'Tocowan-MAL-profile-prototype/1.0','Accept':'application/json' if as_json else 'image/*', **(extra_headers or {})})
     with urllib.request.urlopen(req,timeout=20) as r:
         data=r.read(8_000_001)
     if len(data)>8_000_000: raise ValueError('Response too large')
     return json.loads(data) if as_json else data
 
-def api(endpoint):
-    for i in range(3):
-        try: return get(f'https://api.jikan.moe/v4/users/{USER}/{endpoint}')['data']
-        except Exception:
-            if i==2: raise
-            time.sleep(3*(i+1))
+def mal_data():
+    client_id=os.environ.get('MAL_CLIENT_ID','').strip()
+    if not client_id:
+        raise SystemExit('Missing MAL Client ID. Set repository secret MAL_CLIENT_ID or SECRET to the Client ID (not Client Secret).')
+    rows=[]; offset=0; limit=100
+    while True:
+        query=urlencode({'fields':'list_status,num_episodes','sort':'list_updated_at','limit':limit,'offset':offset})
+        url=f'https://api.myanimelist.net/v2/users/{USER}/animelist?{query}'
+        for attempt in range(3):
+            try:
+                page=get(url,extra_headers={'X-MAL-CLIENT-ID':client_id})
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (400,401,403,404):
+                    raise SystemExit(f'MAL API HTTP {e.code}. Check the Client ID, app registration and public list visibility.') from None
+                if attempt==2: raise SystemExit(f'MAL API HTTP {e.code}. Try again later.') from None
+                time.sleep(3*(attempt+1))
+            except (OSError,ValueError) as e:
+                if attempt==2: raise SystemExit(f'MAL API request failed: {type(e).__name__}') from None
+                time.sleep(3*(attempt+1))
+        batch=page['data']
+        if not isinstance(batch,list): raise ValueError('Unexpected MAL API data')
+        rows.extend(batch)
+        if not page.get('paging',{}).get('next'):break
+        if not batch:raise ValueError('Empty MAL page with next link')
+        offset+=len(batch)
+        if offset>50000:raise ValueError('Pagination limit exceeded')
+        time.sleep(1)
+    return summarize(rows)
+
+def summarize(rows):
+    stats={k:0 for k in ('completed','watching','on_hold','dropped','plan_to_watch')}
+    stats['total_entries']=len(rows); stats['episodes_watched']=0
+    scores=[]; updates=[]
+    for row in rows:
+        node=row['node']; status=row['list_status']; state=status.get('status')
+        if state in stats: stats[state]+=1
+        seen=status.get('num_episodes_watched',0) or 0
+        stats['episodes_watched']+=seen
+        score=status.get('score',0) or 0
+        if 1<=score<=10:scores.append(score)
+        poster=node.get('main_picture') or {}
+        updates.append({'entry':{'title':node.get('title'),'images':{'jpg':{'image_url':poster.get('medium') or poster.get('large')}}},'episodes_seen':seen,'episodes_total':node.get('num_episodes'),'score':score,'status':(state or 'updated').replace('_',' ').title(),'date':status.get('updated_at') or ''})
+    stats['mean_score']=sum(scores)/len(scores) if scores else None
+    updates.sort(key=lambda u:u['date'],reverse=True)
+    return stats,updates
 
 def cover(entry):
     imgs=entry.get('images') or {}
@@ -63,10 +103,8 @@ def build(demo):
         stats={'completed':391,'watching':2,'on_hold':1,'dropped':54,'plan_to_watch':37,'total_entries':485,'mean_score':None,'episodes_watched':None}
         updates=[{'entry':{'title':f'Example title {i+1}'},'episodes_seen':i+1,'episodes_total':12,'score':0,'status':'Watching'} for i in range(5)]
     else:
-        stats=api('statistics')['anime'];time.sleep(1.1); updates=api('userupdates')['anime']
-        if not isinstance(stats,dict) or not isinstance(updates,list):raise ValueError('Unexpected Jikan response')
-        updates=sorted(updates,key=lambda u:u.get('date') or '',reverse=True)
-    mode='DEMO / NOT LIVE' if demo else 'PUBLIC MAL DATA VIA JIKAN'
+        stats,updates=mal_data()
+    mode='DEMO / NOT LIVE' if demo else 'PUBLIC MAL API DATA'
     # Header with scheduled weekday color. A deliberately minimal architecture motif.
     im,d=canvas(W,214,accent)
     for x in [65,727]:
