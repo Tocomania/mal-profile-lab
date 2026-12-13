@@ -75,7 +75,7 @@ def summarize(rows):
         score=status.get('score',0) or 0
         if 1<=score<=10:scores.append(score)
         poster=node.get('main_picture') or {}
-        updates.append({'entry':{'title':node.get('title'),'images':{'jpg':{'image_url':poster.get('medium') or poster.get('large')}}},'episodes_seen':seen,'episodes_total':node.get('num_episodes'),'score':score,'status':(state or 'updated').replace('_',' ').title(),'date':status.get('updated_at') or ''})
+        updates.append({'entry':{'title':node.get('title'),'id':node.get('id'),'images':{'jpg':{'image_url':poster.get('medium') or poster.get('large')}}},'episodes_seen':seen,'episodes_total':node.get('num_episodes'),'score':score,'status':(state or 'updated').replace('_',' ').title(),'date':status.get('updated_at') or ''})
     stats['mean_score']=sum(scores)/len(scores) if scores else None
     updates.sort(key=lambda u:u['date'],reverse=True)
     return stats,updates
@@ -96,59 +96,122 @@ def short(d,s,w,size):
     while len(s)>1 and d.textlength(s+'…',font=f)>w:s=s[:-1]
     return s+'…'
 
+# Original concept artwork is the architectural skin; no fake MAL chrome is published.
+ASSET=Path(__file__).with_name('cathedral.jpg')
+CW=1101
+GOLD='#d6b77f'; INK='#f7e7ce'; MUTED='#d0c3df'; BG='#19182d'
+RES=Image.Resampling.LANCZOS
+
+def framed(im,box,fill='#23213a',r=12):
+    d=ImageDraw.Draw(im);d.rounded_rectangle(box,radius=r,fill=fill,outline=GOLD,width=2)
+    x,y,x1,y1=box;d.rounded_rectangle((x+5,y+5,x1-5,y1-5),radius=max(1,r-4),outline='#77648a',width=1)
+    for a,b in [(x+10,y+10),(x1-10,y+10),(x+10,y1-10),(x1-10,y1-10)]:d.polygon([(a,b-4),(a+4,b),(a,b+4),(a-4,b)],fill=GOLD)
+    return d
+
+def center(d,x,y,s,size=20,color=INK,serif=True):label(d,(x,y),s,size,color,'mm',serif)
+
+def section(im,name):
+    out=im.resize((W,round(im.height*W/im.width)),RES);save(out,name);return out
+
 def build(demo):
     OUT.mkdir(exist_ok=True)
-    now=datetime.now(timezone.utc); local=now.astimezone(ZoneInfo('Europe/Stockholm')); day=local.weekday(); accent=ACCENTS[day]
+    now=datetime.now(timezone.utc);local=now.astimezone(ZoneInfo('Europe/Stockholm'));day=local.weekday();accent=ACCENTS[day]
     if demo:
         stats={'completed':391,'watching':2,'on_hold':1,'dropped':54,'plan_to_watch':37,'total_entries':485,'mean_score':None,'episodes_watched':None}
         updates=[{'entry':{'title':f'Example title {i+1}'},'episodes_seen':i+1,'episodes_total':12,'score':0,'status':'Watching'} for i in range(5)]
-    else:
-        stats,updates=mal_data()
-    mode='DEMO / NOT LIVE' if demo else 'PUBLIC MAL API DATA'
-    # Header with scheduled weekday color. A deliberately minimal architecture motif.
-    im,d=canvas(W,214,accent)
-    for x in [65,727]:
-        d.arc((x-40,25,x+40,155),180,360,fill=accent,width=2);d.line((x-40,90,x-40,190),fill=accent);d.line((x+40,90,x+40,190),fill=accent)
-    d.ellipse((371,21,421,71),fill=accent);d.ellipse((384,16,430,62),fill=BG)
-    label(d,(W//2,88),'TOCOWAN',37,anchor='ma',serif=True)
-    label(d,(W//2,139),'PROFILE LAB  /  '+DAYS[day],16,accent,'ma')
-    label(d,(W//2,174),'FUNCTIONAL PROTOTYPE   •   '+mode,12,MUTED,'ma')
-    save(im,'hero')
-    for i,(name,url,file) in enumerate(LINKS):
-        im,d=canvas(264,74,accent);label(d,(16,16),f'{i+1:02}',12,accent);label(d,(132,37),name,19,INK,'mm',True);label(d,(247,37),'›',24,accent,'rm');save(im,file)
-    im,d=canvas(W,206,accent);label(d,(24,21),'THE ARCHIVE  /  ANIME STATISTICS',19,accent)
-    for i,(key,name) in enumerate([('completed','COMPLETED'),('watching','WATCHING'),('mean_score','MEAN SCORE'),('episodes_watched','EPISODES')]):
-        x=24+i*187; d.rounded_rectangle((x,62,x+181,141),radius=6,fill=PANEL);v=stats.get(key);v='—' if v is None else f'{v:.2f}' if key=='mean_score' else f'{v:,}'
-        label(d,(x+90,73),v,27,INK,'ma',True);label(d,(x+90,116),name,11,MUTED,'ma')
-    label(d,(24,154),f"Total entries: {stats.get('total_entries','—')}   |   On hold: {stats.get('on_hold','—')}   |   Dropped: {stats.get('dropped','—')}   |   Planned: {stats.get('plan_to_watch','—')}",14,MUTED)
-    label(d,(24,182),mode,10,accent);save(im,'stats')
-    im,d=canvas(W,316,accent);label(d,(24,20),'RECENTLY UPDATED  /  ANIME',19,accent)
-    for i,u in enumerate(updates[:5]):
-        e=u.get('entry') or {};x=24+i*150
-        d.rounded_rectangle((x,58,x+144,271),radius=5,fill=PANEL)
-        poster=None if demo else cover(e)
-        if poster:im.paste(poster,(x+20,66))
+    else:stats,updates=mal_data()
+    mode='DEMO — SAMPLE DATA' if demo else 'PUBLIC MAL DATA'
+    stamp=local.strftime('%Y-%m-%d %H:%M %Z')
+    art=Image.open(ASSET).convert('RGB').resize((CW,1376),RES)
+    d=ImageDraw.Draw(art)
+    # Replace the concept-only labels, faux controls and sidebar with our own content.
+    d=framed(art,(875,77,1085,157),'#282139');center(d,980,102,'DREAM',20);center(d,980,130,'CATHEDRAL',19)
+    d=framed(art,(44,487,219,552),'#201d33');center(d,131,510,'Tocowan',24);center(d,131,535,'Celestial archive',13,MUTED)
+    d=framed(art,(44,560,219,829),'#201d33');center(d,131,581,'THE ARCHIVE',15,accent)
+    # Each sidebar strip links to a real filtered list.
+    small=[('Watching',LINKS[3][1]),('Completed',LINKS[4][1]),('Plan to watch',LINKS[5][1])]
+    for i,(name,url) in enumerate(small):
+        y=600+i*48;d.rounded_rectangle((53,y,210,y+39),radius=6,fill='#37304c',outline=GOLD,width=1);center(d,131,y+19,name,15)
+    center(d,131,774,'A little archive',15,MUTED);center(d,131,798,'of animated worlds',13,MUTED)
+    # About area, no fake text lines.
+    d=framed(art,(313,649,789,737),'#26233d');center(d,551,671,'An archive of beautiful,',23);center(d,551,699,'strange and unforgettable stories.',21);center(d,551,722,DAYS[day].title()+' edition',13,accent,False)
+    # Keep original illustrations and replace nav titles only.
+    big=[('Anime list',LINKS[0][1]),('Manga list',LINKS[1][1]),('Watch history',LINKS[2][1])]
+    for (x0,x1),(name,url) in zip([(271,451),(465,637),(649,821)],big):
+        d.rounded_rectangle((x0+9,775,x1-9,798),radius=5,fill='#242039');center(d,(x0+x1)//2,786,name,18)
+    # Store every contiguous row as crops of the SAME resized canvas. This avoids mismatched edges.
+    top=art.crop((0,40,CW,905));top=top.resize((W,round(top.height*W/CW*0.90)),RES)
+    rows=[]
+    def cut(y0,y1,segments):
+        yy0=round((y0-40)*W/CW*0.90);yy1=round((y1-40)*W/CW*0.90);row=[]
+        for x0,x1,name,url,alt in segments:
+            a=round(x0*W/CW);b=round(x1*W/CW);save(top.crop((a,yy0,b,yy1)),name);row.append({'name':name,'url':url,'alt':alt,'width':b-a})
+        assert sum(t['width'] for t in row)==W
+        rows.append(row)
+    cut(40,596,[(0,CW,'hero',None,'Dream cathedral — Tocowan')])
+    for i,(name,url) in enumerate(small):
+        y=596+i*48;cut(y,y+48,[(0,233,f'side-{i+1}',url,name),(233,CW,f'arch-{i+1}',None,'Cathedral architecture')])
+    cut(740,755,[(0,CW,'nav-transition',None,'Ornamental divider')])
+    cut(755,905,[(0,260,'nav-left',None,'Left decoration'),(260,457,'01-anime',big[0][1],big[0][0]),(457,643,'02-manga',big[1][1],big[1][0]),(643,829,'03-history',big[2][1],big[2][0]),(829,CW,'nav-right',None,'Staircase')])
+    # The central panels are expanded vertically so data stays legible at MAL width.
+    im=art.crop((0,905,CW,1045)).resize((CW,263),RES);d=framed(im,(260,9,835,254),'#232139');center(d,548,30,'The celestial ledger',24)
+    for i,(key,name) in enumerate([('completed','Completed'),('watching','Watching'),('mean_score','Mean score'),('episodes_watched','Episodes')]):
+        x=278+(i%2)*271;y=52+(i//2)*70;d.rounded_rectangle((x,y,x+263,y+64),radius=7,fill='#34304c',outline='#77648a');v=stats.get(key);v='—' if v is None else f'{v:.2f}' if key=='mean_score' else f'{v:,}'
+        center(d,x+131,y+23,v,29);center(d,x+131,y+47,name,15,MUTED,False)
+    center(d,548,209,f"{stats['total_entries']} entries  ·  {stats['plan_to_watch']} planned  ·  {stats['dropped']} dropped",15,INK,False)
+    center(d,548,233,mode,12,accent,False);section(im,'stats');rows.append([{'name':'stats','url':None,'alt':'Anime list statistics','width':W}])
+    im=art.crop((0,1045,CW,1185)).resize((CW,330),RES);d=framed(im,(260,8,835,321),'#232139');center(d,548,31,'Recently updated',24)
+    latest=updates[:4]
+    for i,u in enumerate(latest):
+        e=u.get('entry') or {};x=274+i*138;d.rounded_rectangle((x,54,x+132,277),radius=7,fill='#332d49',outline='#8a719e');poster=None if demo else cover(e)
+        if poster:im.paste(poster,(x+14,63))
         else:
-            d.rectangle((x+20,66,x+123,210),fill='#363951',outline=accent);label(d,(x+72,126),'COVER',12,accent,'mm');label(d,(x+72,145),'PLACEHOLDER' if demo else 'UNAVAILABLE',10,MUTED,'mm')
-        label(d,(x+72,218),short(d,e.get('title'),136,12),12,INK,'ma')
-        seen=u.get('episodes_seen'); total=u.get('episodes_total'); ep=f"Ep {seen if seen is not None else '—'}/{total or '?'}"
-        label(d,(x+72,239),ep,12,MUTED,'ma')
-        score=u.get('score');status=short(d,u.get('status') or 'Updated',85,11)
-        label(d,(x+72,255),status+(f' • {score}/10' if score else ''),10,accent,'ma')
-    if not updates:label(d,(W//2,150),'No public recent updates returned',22,MUTED,'mm')
-    stamp=local.strftime('%Y-%m-%d %H:%M %Z');label(d,(24,290),f'{mode}  |  Image built {stamp}',11,MUTED);save(im,'recent')
-    im,d=canvas(W,62,accent);label(d,(W//2,31),'INTERMISSION  /  MUSIC CHAMBER',18,accent,'mm',True);save(im,'music')
-    im,d=canvas(W,275,accent);label(d,(W//2,65),'THE SECRET ANNEX',29,INK,'ma',True);label(d,(W//2,119),'If you can read this after expanding About Me,',17,MUTED,'ma');label(d,(W//2,148),'the second-act reveal works.',17,MUTED,'ma');label(d,(W//2,203),'END OF TECHNICAL PROTOTYPE',13,accent,'ma');save(im,'annex')
-    # Site preview and a BBCode generator that automatically uses its deployment URL.
-    template=r'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tocowan | Profile lab</title><style>body{background:#10111c;color:#eee6d4;font:15px system-ui;margin:0;padding:24px 12px}main{max-width:792px;margin:auto}h1{font:30px Georgia}p{line-height:1.55;color:#b9b8ce} .art img{width:100%;height:auto;display:block}.nav{display:grid;grid-template-columns:repeat(3,1fr)}.nav a:focus-visible,.nav a:hover{outline:2px solid #e8cf9e;outline-offset:-3px;z-index:1}.content{max-height:1000px;overflow:hidden}.content.expanded{max-height:none}.video{background:#17182b;text-align:center;padding:8px}.video iframe{max-width:100%;border:0}.video button,button{background:#292c43;color:#f4e8d1;border:1px solid #bca278;padding:10px 15px;border-radius:4px;cursor:pointer}#expand{width:100%}textarea,input{box-sizing:border-box;width:100%;background:#1b1d30;color:#eee6d4;border:1px solid #555;padding:10px;margin:6px 0;font:14px monospace}textarea{height:170px}small{color:#b9b8ce}a{color:#d5c6e8}</style><main><h1>Profile lab</h1><p>Technical preview, not MAL itself. Navigation tiles link to MAL; the preview expand button simulates the native 1,000px cutoff. Data mode: MODE.</p><div id="content" class="content art"><img src="hero.png" alt="Tocowan profile lab"><div class="nav">NAV</div><img src="stats.png" alt="Anime statistics"><a href="https://myanimelist.net/history/Tocowan" target="_blank" rel="noopener"><img src="recent.png" alt="Recent updates — open MAL history"></a><img src="music.png" alt="Music chamber"><div class="video"><button id="play">Load YouTube player</button></div><img src="annex.png" alt="Secret annex"></div><button id="expand" aria-expanded="false">Show more ▾</button><h2>BBCode generator</h2><p>Use your published HTTPS site URL, not a local file path. Copy the generated code into Classic About Me after saving your existing BBCode.</p><input id="base" aria-label="Published site URL" placeholder="https://your-account.github.io/mal-profile-lab/"><textarea id="code" readonly aria-label="Generated BBCode"></textarea><button id="copy">Copy BBCode</button><p><small>Recent artwork is one clickable image linking to history; individual covers are not separate links. Image updates require a published workflow and may be cached.</small></p></main><script>const links=LINKJSON;const base=document.querySelector('#base'),code=document.querySelector('#code');if(location.protocol==='https:')base.value=new URL('.',location.href).href;function generate(){let b=base.value.trim().replace(/\/+$/,'');if(!/^https:\/\/[^\s\[\]]+$/.test(b)){code.value='Enter the published HTTPS site URL.';return;}let img=n=>'[img]'+b+'/'+n+'.png[/img]',link=(u,n)=>'[url='+u+']'+img(n)+'[/url]';code.value='[center]'+img('hero')+'\n'+links.slice(0,3).map(a=>link(a[1],a[2])).join('')+'\n'+links.slice(3).map(a=>link(a[1],a[2])).join('')+'\n'+img('stats')+'\n'+link('https://myanimelist.net/history/Tocowan','recent')+'\n'+img('music')+'\n[yt]mp9JRrFs0ow[/yt]\n'+img('annex')+'[/center]';}base.oninput=generate;generate();document.querySelector('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(code.value);document.querySelector('#copy').textContent='Copied';}catch{code.select();document.execCommand('copy');}};document.querySelector('#expand').onclick=e=>{let b=document.querySelector('#content').classList.toggle('expanded');e.target.textContent=b?'Show less ▴':'Show more ▾';e.target.setAttribute('aria-expanded',b);};document.querySelector('#play').onclick=e=>{let f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/mp9JRrFs0ow?rel=1';f.width=425;f.height=355;f.title='Music chamber';f.allow='encrypted-media; picture-in-picture';f.allowFullscreen=true;e.target.replaceWith(f);};</script></html>'''
-    nav=''.join(f'<a href="{html.escape(u)}" target="_blank" rel="noopener"><img src="{f}.png" alt="{html.escape(n)}"></a>' for n,u,f in LINKS)
-    page=template.replace('MODE',html.escape(mode)).replace('NAV',nav).replace('LINKJSON',json.dumps(LINKS))
+            d.rectangle((x+14,63,x+117,207),fill='#413958',outline=GOLD);center(d,x+66,123,'◇',32,accent);center(d,x+66,160,'Sample' if demo else 'No cover',12,MUTED,False)
+        center(d,x+66,220,short(d,e.get('title'),124,14),14,INK,False)
+        center(d,x+66,240,f"Ep {u.get('episodes_seen',0)}/{u.get('episodes_total') or '?'}",15,MUTED,False)
+        center(d,x+66,260,short(d,(u.get('status') or 'Updated')+(f" · {u['score']}/10" if u.get('score') else ''),124,12),12,accent,False)
+    if not latest:center(d,548,155,'No public updates returned',22)
+    center(d,548,293,mode,12,accent,False);center(d,548,309,stamp+'  ·  Open history',12,MUTED,False)
+    section(im,'recent');rows.append([{'name':'recent','url':LINKS[2][1],'alt':'Recently updated anime — open history','width':W}])
+    # Music and lower reveal: same original art, genuine YouTube embed rather than drawn player.
+    floor=Image.new('RGB',(W,70),'#19182d');d=framed(floor,(3,3,W-4,66),'#272239');center(d,396,35,'The music chamber',20);d.polygon([(55,22),(59,31),(68,35),(59,39),(55,48),(51,39),(42,35),(51,31)],outline=GOLD);d.polygon([(737,22),(741,31),(750,35),(741,39),(737,48),(733,39),(724,35),(733,31)],outline=GOLD);save(floor,'floor')
+    rows.append([{'name':'floor','url':None,'alt':'Music chamber','width':W}])
+    stage=Image.new('RGB',(W,355),'#000000');l=art.crop((285,275,445,590)).resize((183,355),RES);r=art.crop((650,275,810,590)).resize((184,355),RES)
+    for image,right in [(l,False),(r,True)]:
+        shade=Image.new('L',image.size);sd=ImageDraw.Draw(shade)
+        for x in range(image.width):
+            v=int(255*max(0,(x/image.width-.67)/.33)**1.5) if not right else int(255*max(0,(.33-x/image.width)/.33)**1.5)
+            sd.line((x,0,x,354),fill=min(255,v))
+        image.paste((0,0,0),(0,0,*image.size),shade)
+    save(l,'music-left');save(r,'music-right')
+    annex=art.crop((0,1185,CW,1376)).resize((W,188),RES);d=framed(annex,(214,45,578,138),'#272239');center(d,396,70,'Until the next screening',23);center(d,396,105,'Thank you for visiting.',16,MUTED);save(annex,'annex')
+    # Generate a real site and matching MAL BBCode. The hosted recent strip always links to history,
+    # avoiding stale per-cover links on MAL when the art updates.
+    def tag(t):
+        image=f'<img src="{t["name"]}.png" alt="{html.escape(t["alt"])}" width="{t["width"]}">'
+        return f'<a style="flex:{t["width"]}" href="{html.escape(t["url"])}" target="_blank" rel="noopener">{image}</a>' if t['url'] else f'<div style="flex:{t["width"]}">{image}</div>'
+    art_html=''.join('<div class="strip">'+''.join(tag(t) for t in row)+'</div>' for row in rows)
+    entries=[]
+    for u in latest:
+        e=u['entry']; ident=e.get('id');entries.append({'title':e.get('title'),'url':f'https://myanimelist.net/anime/{ident}' if isinstance(ident,int) else LINKS[2][1],'progress':f"Ep {u.get('episodes_seen',0)}/{u.get('episodes_total') or '?'}"})
+    template='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tocowan — Dream Cathedral</title><style>*{box-sizing:border-box}body{margin:0;background:#100e20;color:#f5e6d3;font:15px system-ui}main{max-width:792px;margin:18px auto;padding:0 6px}h1,h2{font-family:Georgia;font-weight:normal}h1{font-size:23px;margin:0 0 8px}p,small{color:#c7bdd9;line-height:1.55}.art{max-height:1000px;overflow:hidden}.art.expanded{max-height:none}.strip{display:flex;width:100%;margin:0;padding:0}.strip>*{min-width:0;display:block}.strip img{display:block;width:100%;height:auto}.strip a:hover,.strip a:focus-visible{outline:2px solid #f1d39c;outline-offset:-3px;z-index:2;filter:brightness(1.08)}button{background:#302843;border:1px solid #c5a778;color:#f5e6d3;padding:10px 16px;cursor:pointer;font:inherit}#expand{width:100%;margin:0 0 16px}.video{background:#000;display:grid;grid-template-columns:183fr 425fr 184fr;align-items:stretch}.video img{width:100%;display:block}.video .screen{display:grid;place-items:center;min-width:0;aspect-ratio:425/355}.video iframe{width:100%;height:100%;border:0}.tools{background:#1b182c;padding:16px;border:1px solid #786488;margin-top:12px}textarea,input{width:100%;padding:10px;border:1px solid #77648a;background:#100e20;color:#f5e6d3;font:13px monospace}textarea{height:180px}a{color:#dac7ef}#recent-links{display:grid;gap:6px;margin:10px 0}#recent-links a{text-decoration:none;border-bottom:1px solid #54466b;padding:6px}</style></head><body><main><h1>Dream Cathedral</h1><p>Working MAL profile edition · MODE · STAMP. The artwork below uses real links; the browser preview imitates MAL’s collapsed About Me.</p><div id="art" class="art">ART<div class="video"><img src="music-left.png" alt=""><div class="screen"><button id="play">Play music</button></div><img src="music-right.png" alt=""></div><div class="strip"><div style="flex:1"><img src="annex.png" alt="Thank you for visiting"></div></div></div><button id="expand" aria-expanded="false">Show more ▾</button><div class="tools"><h2>Latest anime links</h2><p>These individual title links update on this hosted page. The MAL artwork links to your history, so it never points to an old title.</p><div id="recent-links"></div><h2>MAL BBCode</h2><p>Paste into Classic About Me after saving your old code. The images are refreshed by the existing workflow.</p><input id="base" aria-label="Published URL" value="https://tocomania.github.io/mal-profile-lab/"><textarea id="code" readonly aria-label="BBCode"></textarea><button id="copy">Copy BBCode</button><p><small>Data updates on successful scheduled builds; MAL caching may delay changes. Demo data is labeled. Weekday accent follows Stockholm time.</small></p></div></main><script>const rows=ROWJSON, latest=LATESTJSON;const base=document.querySelector('#base'),code=document.querySelector('#code');if(location.protocol==='https:')base.value=new URL('.',location.href).href;function generate(){const b=base.value.trim().replace(/\\/+$/,'');if(!/^https:\\/\\/[^\\s\\[\\]]+$/.test(b)){code.value='Enter the HTTPS site URL';return;}const img=n=>'[img]'+b+'/'+n+'.png[/img]';const tile=t=>t.url?'[url='+t.url+']'+img(t.name)+'[/url]':img(t.name);code.value='[center]'+rows.map(r=>r.map(tile).join('')).join('\\n')+'\\n'+img('music-left')+'[yt]mp9JRrFs0ow[/yt]'+img('music-right')+'\\n'+img('annex')+'[/center]';}base.oninput=generate;generate();document.querySelector('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(code.value);document.querySelector('#copy').textContent='Copied';}catch{code.select();document.execCommand('copy');}};document.querySelector('#expand').onclick=e=>{const b=document.querySelector('#art').classList.toggle('expanded');e.target.textContent=b?'Show less ▴':'Show more ▾';e.target.setAttribute('aria-expanded',b);};document.querySelector('#play').onclick=e=>{let f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/mp9JRrFs0ow?rel=1';f.title='Music chamber';f.allow='encrypted-media; picture-in-picture';f.allowFullscreen=true;e.target.replaceWith(f);};for(const item of latest){let a=document.createElement('a');a.href=item.url;a.target='_blank';a.rel='noopener';a.textContent=item.title+' — '+item.progress;document.querySelector('#recent-links').append(a);}</script></body></html>'''
+    safe=lambda x:json.dumps(x,ensure_ascii=True).replace('<','\\u003c')
+    page=template.replace('MODE',html.escape(mode)).replace('STAMP',html.escape(stamp)).replace('ART',art_html,1).replace('ROWJSON',safe(rows)).replace('LATESTJSON',safe(entries))
     (OUT/'index.html').write_text(page,encoding='utf-8')
-    # A portable single-file preview for local use.
     if demo:
         import re
         standalone=re.sub(r'src="([\w-]+\.png)"',lambda m:'src="data:image/png;base64,'+base64.b64encode((OUT/m.group(1)).read_bytes()).decode()+'"',page)
         Path('preview.html').write_text(standalone,encoding='utf-8')
+    # Local QA composite; the production site uses actual linked slices instead.
+    stacked=[]
+    for row in rows:
+        pieces=[Image.open(OUT/(t['name']+'.png')) for t in row];assert len({p.height for p in pieces})==1
+        strip=Image.new('RGB',(W,pieces[0].height));x=0
+        for piece in pieces:strip.paste(piece,(x,0));x+=piece.width
+        assert x==W;stacked.append(strip)
+    stage.paste(l,(0,0));stage.paste(r,(608,0));sd=ImageDraw.Draw(stage);center(sd,395,177,'▶  YouTube player',20);stacked.extend([stage,annex]);preview=Image.new('RGB',(W,sum(s.height for s in stacked)));y=0
+    for s in stacked:preview.paste(s,(0,y));y+=s.height
+    if demo:preview.save('layout-preview.jpg',quality=92)
     print(f'Generated {len(list(OUT.glob("*.png")))} PNGs, {mode}, {stamp}')
 
 if __name__=='__main__':
