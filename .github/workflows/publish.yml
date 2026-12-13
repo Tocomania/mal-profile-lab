@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       demo:
-        description: Use labeled sample data instead of live Jikan data
+        description: Use labeled sample data instead of live MAL API data
         type: boolean
         default: false
   schedule:
@@ -34,6 +34,7 @@ jobs:
       - name: Build profile images
         env:
           DEMO: ${{ inputs.demo }}
+          MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID || secrets.SECRET }}
         run: |
           if [ "$DEMO" = "true" ]; then python generate.py --demo; else python generate.py; fi
       - uses: actions/configure-pages@v5
