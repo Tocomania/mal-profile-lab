@@ -37,6 +37,8 @@ jobs:
           MAL_CLIENT_ID: ${{ secrets.MAL_CLIENT_ID || secrets.SECRET }}
         run: |
           if [ "$DEMO" = "true" ]; then python generate.py --demo; else python generate.py; fi
+                - name: Copy animated collage
+        run: cp tocowan-living-collage-mal.webp site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
