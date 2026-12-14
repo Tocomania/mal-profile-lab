@@ -38,7 +38,7 @@ jobs:
         run: |
           if [ "$DEMO" = "true" ]; then python generate.py --demo; else python generate.py; fi
       - name: Copy animated collage
-        run: cp tocowan-living-collage-updated.webp site/
+        run: cp tocowan-living-collage-upgraded.webp site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
